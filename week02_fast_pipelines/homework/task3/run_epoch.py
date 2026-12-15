@@ -44,17 +44,17 @@ def get_loaders() -> torch.utils.data.DataLoader:
     print(f"Train Data: {len(train_data)}")
     print(f"Val Data: {len(val_data)}")
 
-    train_loader = DataLoader(dataset=train_data, batch_size=Settings.batch_size, shuffle=True)
-    val_loader = DataLoader(dataset=val_data, batch_size=Settings.batch_size, shuffle=False)
+    train_loader = DataLoader(dataset=train_data, batch_size=Settings.batch_size, shuffle=True, num_workers=16)
+    val_loader = DataLoader(dataset=val_data, batch_size=Settings.batch_size, shuffle=False, num_workers=16)
 
     return train_loader, val_loader
 
 
-def run_epoch(model, train_loader, val_loader, criterion, optimizer) -> tp.Tuple[float, float]:
+def run_epoch(model, train_loader, val_loader, criterion, optimizer, prof=None, max_steps=None) -> tp.Tuple[float, float]:
     epoch_loss, epoch_accuracy = 0, 0
     val_loss, val_accuracy = 0, 0
     model.train()
-    for data, label in tqdm(train_loader, desc="Train"):
+    for i, (data, label) in enumerate(tqdm(train_loader, desc="Train")):
         data = data.to(Settings.device)
         label = label.to(Settings.device)
         output = model(data)
@@ -65,9 +65,15 @@ def run_epoch(model, train_loader, val_loader, criterion, optimizer) -> tp.Tuple
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
+        if prof is not None:
+            prof.step()
+        if max_steps is not None and i >= max_steps - 1:
+            break
+        
 
     model.eval()
-    for data, label in tqdm(val_loader, desc="Val"):
+    # with torch.no_grad():
+    for i, (data, label) in enumerate(tqdm(val_loader, desc="Val")):
         data = data.to(Settings.device)
         label = label.to(Settings.device)
         output = model(data)
@@ -75,18 +81,20 @@ def run_epoch(model, train_loader, val_loader, criterion, optimizer) -> tp.Tuple
         acc = (output.argmax(dim=1) == label).float().mean()
         val_accuracy += acc.item() / len(train_loader)
         val_loss += loss.item() / len(train_loader)
+        if max_steps is not None and i >= max_steps - 1:
+            break
 
     return epoch_loss, epoch_accuracy, val_loss, val_accuracy
 
 
-def main():
+def main(prof=None, max_steps=None):
     seed_everything()
     model = get_vit_model()
     train_loader, val_loader = get_loaders()
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.Adam(model.parameters(), lr=Settings.lr)
 
-    run_epoch(model, train_loader, val_loader, criterion, optimizer)
+    run_epoch(model, train_loader, val_loader, criterion, optimizer, prof, max_steps)
 
 
 if __name__ == "__main__":

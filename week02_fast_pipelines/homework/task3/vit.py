@@ -14,7 +14,7 @@ def pair(t):
 
 
 class FeedForward(nn.Module):
-    def __init__(self, dim, hidden_dim=255, dropout=0.0):
+    def __init__(self, dim, hidden_dim=256, dropout=0.0):
         super().__init__()
         self.net = nn.Sequential(
             nn.LayerNorm(dim),
@@ -41,16 +41,15 @@ class Attention(nn.Module):
         self.attend = nn.Softmax(dim=-1)
         self.dropout = nn.Dropout(dropout)
         self.norm = nn.LayerNorm(dim)
-        self.queries = nn.Linear(dim, inner_dim, bias=False)
-        self.keys = nn.Linear(dim, inner_dim, bias=False)
-        self.values = nn.Linear(dim, inner_dim, bias=False)
+        self.qkv_project = nn.Linear(dim, 3*inner_dim, bias=False)
+        # self.queries = nn.Linear(dim, inner_dim, bias=False)
+        # self.keys = nn.Linear(dim, inner_dim, bias=False)
+        # self.values = nn.Linear(dim, inner_dim, bias=False)
 
         self.to_out = nn.Sequential(nn.Linear(inner_dim, dim), nn.Dropout(dropout)) if project_out else nn.Identity()
 
     def forward(self, x):
-        q = self.queries(x)
-        k = self.keys(x)
-        v = self.values(x)
+        q, k, v = self.qkv_project(x).chunk(chunks=3, dim=-1)
 
         dots = torch.matmul(q, k.transpose(-1, -2)) * self.scale
 
@@ -92,7 +91,7 @@ class ViT(nn.Module):
         num_classes,
         depth,
         heads,
-        dim=255,
+        dim=256,
         pool="cls",
         channels=3,
         dim_head=64,
